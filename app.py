@@ -20,6 +20,12 @@ os.makedirs(DATA, exist_ok=True)
 _tasks = {}
 _lock = threading.Lock()
 
+# 资源/数据目录: 优先用环境变量注入(打包态), 否则用本文件所在目录
+RES = os.environ.get("NODE_TOOL_RES") or os.path.dirname(os.path.abspath(__file__))
+BASE = RES
+DATA = os.environ.get("NODE_TOOL_DATA") or os.path.join(RES, "data")
+os.makedirs(DATA, exist_ok=True)
+
 
 def _task_loop(task_id, nodes, opts):
     t = _tasks[task_id]
@@ -289,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "not found"}, 404)
 
 
-if __name__ == "__main__":
+def main():
     srv = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
     print("节点测速工具已启动: http://127.0.0.1:8765")
     print("按 Ctrl+C 退出")
@@ -297,3 +303,7 @@ if __name__ == "__main__":
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n已退出")
+
+
+if __name__ == "__main__":
+    main()
