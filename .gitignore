@@ -1,0 +1,7 @@
+data/
+__pycache__/
+*.pyc
+app_fastapi_backup.py
+build/
+dist/
+*.spec
