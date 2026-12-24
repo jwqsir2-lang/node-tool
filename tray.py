@@ -170,59 +170,29 @@ class TrayIcon:
             self._menu, 0, point.x, point.y, 0, hwnd, None)
 
     def _make_icon(self):
-        """生成一个简单的 .ico (蓝底白色闪电)"""
+        """生成规范的 .ico (蓝底白色闪电)"""
         try:
-            ico = os.path.join(os.environ.get("TEMP") or ".",
-                               "node_tool_tray.ico")
-            # 最小可用 ICO: 16x16 32bpp
-            # 头: 6 字节, 目录: 16 字节, 位图信息头 40 + 像素 16*16*4
+            import struct
+            ico = os.path.join(os.environ.get("TEMP") or ".", "node_tool_tray.ico")
             W = H = 16
-            pixels = []
-            for y in range(H):
-                row = []
-                for x in range(W):
-                    # 蓝底
-                    b, g, r, a = 30, 100, 240, 255
-                    # 闪电形状 (简单的 N 字形)
-                    cx, cy = x - 8, y - 8
-                    if -3 <= cx <= 3 and -6 <= cy <= 6:
-                        # 闪电: 上窄下宽的折线
-                        if cy <= -3 and cx >= -1:
-                            b, g, r, a = 255, 255, 255, 255
-                        elif -3 < cy <= 2 and -2 <= cx <= 2:
-                            b, g, r, a = 255, 255, 255, 255
-                        elif cy > 2 and cx <= 1:
-                            b, g, r, a = 255, 255, 255, 255
-                    row.append((b, g, r, a))
-                pixels.append(row)
-            # BMP 像素自下而上
-            data = bytearray()
-            data += b"\x00\x00"  # 保留
-            data += b"\x01\x00"  # 类型 ICO
-            data += b"\x01\x00"  # 数量 1
-            data += bytes([W, H, 0, 0, 1, 0, 32, 0])
-            data += (40 + W * H * 4).to_bytes(4, "little")
-            data += (16).to_bytes(2, "little")
-            data += (1).to_bytes(2, "little")
-            data += (0).to_bytes(4, "little")  # 颜色数
-            data += (0).to_bytes(4, "little")
-            # BITMAPINFOHEADER
-            data += (40).to_bytes(4, "little")
-            data += W.to_bytes(4, "little")
-            data += (H * 2).to_bytes(4, "little")  # 高度翻倍 (AND 掩码)
-            data += (1).to_bytes(2, "little")
-            data += (32).to_bytes(2, "little")
-            data += (0).to_bytes(4, "little") * 6
+            def bolt(x, y):
+                nx, ny = x / W - 0.5, y / H - 0.5
+                if -0.30 <= ny <= -0.05 and 0.00 <= nx <= 0.22: return True
+                if -0.05 < ny <= 0.10 and -0.22 <= nx <= 0.12: return True
+                if 0.10 < ny <= 0.38 and -0.28 <= nx <= 0.00: return True
+                return False
+            px = bytearray()
             for y in range(H - 1, -1, -1):
                 for x in range(W):
-                    b, g, r, a = pixels[y][x]
-                    data += bytes((b, g, r, a))
+                    px += bytes((255, 255, 255, 255)) if bolt(x, y) else bytes((30, 100, 240, 255))
+            bmp = struct.pack("<IiiHHIIiiII", 40, W, H * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+            img = bmp + bytes(px)
+            entry = struct.pack("<BBBBHHII", W, H, 0, 0, 1, 32, len(img), 22)
             with open(ico, "wb") as f:
-                f.write(bytes(data))
+                f.write(struct.pack("<HHH", 0, 1, 1) + entry + img)
             return ico
         except Exception:
             return None
-
     def start(self):
         """后台线程启动托盘"""
         self._thread = threading.Thread(target=self._run, daemon=True)
