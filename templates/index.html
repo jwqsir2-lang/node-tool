@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>节点测速工具</title>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+       margin: 0; padding: 20px; max-width: 1100px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: #888; font-size: 13px; margin-bottom: 18px; }
+.card { border: 1px solid #ddd; border-radius: 10px; padding: 16px;
+        margin-bottom: 16px; background: var(--body-bg, #fff); }
+.card h2 { font-size: 15px; margin: 0 0 12px; }
+input[type=text], select, input[type=number] {
+  width: 100%; padding: 8px 10px; border: 1px solid #ccc;
+  border-radius: 6px; font-size: 14px; margin-bottom: 8px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row > * { margin-bottom: 0 !important; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 14px;
+         margin: 4px 0; }
+button { padding: 9px 18px; border: none; border-radius: 6px; cursor: pointer;
+         font-size: 14px; background: #2563eb; color: #fff; }
+button:hover { background: #1d4ed8; }
+button:disabled { background: #999; cursor: not-allowed; }
+button.ghost { background: #6b7280; }
+button.green { background: #059669; }
+button.green:hover { background: #047857; }
+.err { color: #dc2626; font-size: 13px; margin-top: 8px; }
+.pbar { width: 100%; height: 22px; background: #e5e7eb; border-radius: 11px;
+        overflow: hidden; margin: 10px 0 4px; }
+.pbar > div { height: 100%; background: #2563eb; transition: width .3s;
+              border-radius: 11px; }
+.ptext { font-size: 13px; color: #555; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid #eee; text-align: left; }
+th { background: #f3f4f6; position: sticky; top: 0; }
+tr:hover td { background: #f9fafb; }
+.tag { color: #6b7280; font-size: 12px; }
+.fast { color: #059669; font-weight: 600; }
+.mid { color: #d97706; }
+.tagline { font-size: 12px; color: #9ca3af; }
+.sub-item { display: flex; gap: 8px; align-items: center; padding: 7px 0;
+            border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+.sub-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; }
+.sub-item button { padding: 4px 10px; font-size: 12px; }
+tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+.tabs button { background: #e5e7eb; color: #374151; padding: 6px 14px;
+               font-size: 13px; }
+.tabs button.on { background: #2563eb; color: #fff; }
+pre { background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 8px;
+      font-size: 12px; overflow: auto; max-height: 420px; }
+.hide { display: none; }
+@media (prefers-color-scheme: dark) {
+  body { background: #0f172a; color: #e2e8f0; }
+  .card { background: #1e293b; border-color: #334155; }
+  th { background: #334155; } tr:hover td { background: #27364a; }
+  .pbar { background: #334155; } .ptext, .tag { color: #94a3b8; }
+  input, select { background: #0f172a; color: #e2e8f0; border-color: #475569; }
+  .sub-item { border-color: #334155; }
+  .tabs button { background: #334155; color: #cbd5e1; }
+}
+</style>
+</head>
+<body>
+<h1>⚡ 节点测速工具</h1>
+<div class="sub">订阅链接 → 实测筛选 → 导出 sing-box / Clash 配置 · 全程本地运行</div>
+
+<div class="card">
+  <h2>① 测速</h2>
+  <input type="text" id="src" placeholder="订阅链接 (sing-box json) 或本地文件路径">
+  <div class="row" style="margin:8px 0">
+    <select id="sortBy" style="width:auto">
+      <option value="speed">按下载速度排序 (看视频)</option>
+      <option value="latency">按延迟排序 (日常浏览)</option>
+    </select>
+    <label class="check"><input type="checkbox" id="topN" checked> 前</label>
+    <input type="number" id="topNum" value="15" min="3" max="100" style="width:70px">
+    <input type="number" id="streams" value="4" min="2" max="8" style="width:70px" title="每节点并发流数">
+    <span class="tagline">并发流/节点</span>
+    <label class="check"><input type="checkbox" id="keepCn"> 保留国内节点</label>
+  </div>
+  <div class="row">
+    <button id="go" class="green">开始测速</button>
+    <button id="stop" class="ghost hide">停止</button>
+    <span class="tagline" id="hint"></span>
+  </div>
+  <div id="errBox"></div>
+  <div id="prog" class="hide">
+    <div class="pbar"><div id="pbarFill" style="width:0%"></div></div>
+    <div class="ptext" id="ptext"></div>
+  </div>
+</div>
+
+<div class="card" id="resultCard" style="display:none">
+  <h2>② 结果</h2>
+  <div class="row" style="margin-bottom:12px">
+    <button id="dlSb">下载 sing-box</button>
+    <button id="dlCl" class="ghost">下载 Clash</button>
+    <button id="dlCsv" class="ghost">下载 CSV</button>
+    <button id="copyAll" class="ghost">复制节点列表</button>
+    <span class="tagline" id="resStat"></span>
+  </div>
+  <div style="overflow:auto; max-height:460px">
+    <table id="tbl">
+      <thead><tr><th>#</th><th>服务器</th><th>端口</th><th>TLS</th>
+      <th>速度</th><th>延迟</th><th>位置</th><th>ISP</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>③ 订阅管理</h2>
+  <div class="row" style="margin-bottom:10px">
+    <input type="text" id="subName" placeholder="名称 (可留空)" style="width:180px">
+    <button id="addSub">保存当前链接</button>
+    <span class="tagline">保存后可一键测速 / 校验刷新</span>
+  </div>
+  <div id="subList"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let curTask = null, pollTimer = null;
+
+const STAGE_NAME = {
+  stage0: '过滤国内节点', stage0_done: '过滤完成',
+  stage1: 'TCP 连接预筛', stage2: '代理验证', stage3: '并发测速'
+};
+
+async function api(path, opt) {
+  const r = await fetch(path, opt || {});
+  return r.json();
+}
+
+$('go').onclick = async () => {
+  const src = $('src').value.trim();
+  if (!src) { $('errBox').innerHTML = '<div class="err">请填写订阅链接</div>'; return; }
+  $('errBox').innerHTML = '';
+  $('go').disabled = true; $('stop').classList.remove('hide');
+  $('resultCard').style.display = 'none';
+  $('prog').classList.remove('hide');
+  updBar(0, '提交中...');
+  try {
+    const d = await api('/api/start', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        src, sort_by: $('sortBy').value, top_n: +$('topNum').value,
+        streams: +$('streams').value, keep_cn: $('keepCn').checked})});
+    if (d.error) { $('errBox').innerHTML = '<div class="err">' + d.error + '</div>';
+      resetBtns(); return; }
+    curTask = d.task_id;
+    $('hint').textContent = '共 ' + d.node_count + ' 个节点';
+    poll();
+  } catch (e) {
+    $('errBox').innerHTML = '<div class="err">' + e + '</div>';
+    resetBtns();
+  }
+};
+
+function resetBtns() {
+  $('go').disabled = false; $('stop').classList.add('hide');
+}
+
+function updBar(pct, txt) {
+  $('pbarFill').style.width = pct + '%';
+  $('ptext').textContent = txt;
+}
+
+function poll() {
+  pollTimer = setInterval(async () => {
+    if (!curTask) return;
+    try { const d = await api('/api/status/' + curTask); render(d); }
+      catch (e) { clearInterval(pollTimer); resetBtns(); }
+  }, 1500);
+}
+
+function render(d) {
+  if (d.error) { updBar(0, '出错'); $('errBox').innerHTML = '<div class="err">' + d.error + '</div>';
+    clearInterval(pollTimer); resetBtns(); return; }
+  const sn = STAGE_NAME[d.stage] || d.stage;
+  const tot = d.stage_total || 1, done = d.stage_done || 0;
+  let pct = 4;
+  const w0 = 5, w1 = 20, w2 = 35, w3 = 40;
+  if (d.stage === 'stage1') pct = w0 + w1 * done / tot;
+  if (d.stage === 'stage2') pct = w0 + w1 + w2 * done / tot;
+  if (d.stage === 'stage3') pct = w0 + w1 + w2 + w3 * done / tot;
+  updBar(pct, sn + ' ' + done + '/' + tot);
+  if (d.status === 'stopping') updBar(pct, '停止中 (跑完当前批次)...');
+  if (d.done) {
+    clearInterval(pollTimer); resetBtns();
+    if (d.status === 'done') showResult(d);
+    else updBar(100, '已停止');
+  }
+}
+
+function fmtSpeed(k) {
+  if (k >= 1024) return (k / 1024).toFixed(1) + ' MB/s';
+  return Math.round(k) + ' KB/s';
+}
+function cls(k) { return k >= 800 ? 'fast' : (k >= 200 ? 'mid' : ''); }
+
+function showResult(d) {
+  const r = d.result;
+  if (!r) return;
+  updBar(100, '完成');
+  $('resultCard').style.display = '';
+  $('resStat').textContent = '总 ' + r.total_nodes + ' → 有效 ' +
+    r.with_speed + ' · 耗时 ' + r.elapsed_sec + 's';
+  const tb = $('tbl').querySelector('tbody');
+  tb.innerHTML = '';
+  r.all_ranked.forEach((n, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + (i + 1) + '</td><td><code>' + n.server +
+      '</code></td><td>' + n.port + '</td><td>' + (n.tls ? 'TLS' : '-') +
+      '</td><td class="' + cls(n.kbps || 0) + '">' + fmtSpeed(n.kbps || 0) +
+      '</td><td>' + Math.round(n.lat_ms || 0) + 'ms</td><td>' +
+      (n.country || '?') + ' ' + (n.city || '') + '</td><td class="tag">' +
+      (n.isp || '') + '</td>';
+    tb.appendChild(tr);
+  });
+}
+
+$('stop').onclick = () => {
+  if (curTask) api('/api/stop/' + curTask, {method: 'POST'});
+};
+
+async function download(kind) {
+  if (!curTask) return;
+  const d = await api('/api/export/' + curTask +
+    '?kind=' + kind + '&top=' + $('topNum').value);
+  if (d.error) { alert(d.error); return; }
+  const blob = new Blob([d.content], {type: 'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = d.filename; a.click();
+}
+$('dlSb').onclick = () => download('singbox');
+$('dlCl').onclick = () => download('clash');
+$('dlCsv').onclick = () => download('csv');
+
+$('copyAll').onclick = async () => {
+  if (!curTask) return;
+  const d = await api('/api/export/' + curTask +
+    '?kind=csv&top=' + $('topNum').value);
+  if (d.error) return;
+  await navigator.clipboard.writeText(d.content);
+  $('copyAll').textContent = '已复制 ✓';
+  setTimeout(() => $('copyAll').textContent = '复制节点列表', 1500);
+};
+
+// ---------- 订阅管理 ----------
+async function loadSubs() {
+  const d = await api('/api/subs');
+  const el = $('subList'); el.innerHTML = '';
+  if (!d.subs || !d.subs.length) {
+    el.innerHTML = '<div class="tagline" style="padding:8px 0">还没有保存的订阅</div>';
+    return;
+  }
+  d.subs.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = 'sub-item';
+    div.innerHTML = '<span class="nm" title="' + s.src + '">' + s.name +
+      '</span><span class="tagline">' + (s.added || '') + '</span>' +
+      '<button data-act="test">测速</button>' +
+      '<button data-act="ref" class="ghost">校验</button>' +
+      '<button data-act="del" class="ghost">删</button>';
+    div.querySelectorAll('button').forEach(b => {
+      b.onclick = async () => {
+        const act = b.dataset.act;
+        if (act === 'del') {
+          await api('/api/subs/' + i, {method: 'DELETE'}); loadSubs();
+        } else if (act === 'test') {
+          $('src').value = s.src; window.scrollTo(0, 0); $('go').click();
+        } else if (act === 'ref') {
+          b.textContent = '...';
+          const r = await api('/api/refresh_sub/' + i, {method: 'POST'});
+          b.textContent = r.error ? '失败' : (r.count + ' 节点');
+          setTimeout(() => b.textContent = '校验', 2000);
+        }
+      };
+    });
+    el.appendChild(div);
+  });
+}
+
+$('addSub').onclick = async () => {
+  const src = $('src').value.trim();
+  if (!src) { alert('先在上面填写订阅链接'); return; }
+  await api('/api/subs', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({src, name: $('subName').value})});
+  $('subName').value = ''; loadSubs();
+};
+
+loadSubs();
+</script>
+</body>
+</html>
