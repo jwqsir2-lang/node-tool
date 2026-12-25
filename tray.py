@@ -1,203 +1,48 @@
-"""系统托盘图标 (Windows, 纯 ctypes, 零依赖)
-
-右下角小图标 + 右键菜单:
-  - 打开页面
-  - 退出
-"""
-import ctypes
+"""系统托盘图标 (pystray)"""
 import os
 import sys
-import threading
 import webbrowser
-
-from ctypes import wintypes
-import subprocess
-
-# ---- Windows API 常量 ----
-NIM_ADD = 0x00000000
-NIM_MODIFY = 0x00000001
-NIM_DELETE = 0x00000002
-NIF_ICON = 0x00000002
-NIF_MESSAGE = 0x00000001
-NIF_TIP = 0x00000004
-NIF_INFO = 0x00000010
-WM_USER = 0x0400
-WM_TRAYICON = WM_USER + 20
-WM_COMMAND = 0x0111
-WM_QUIT = 0x0012
-IDM_OPEN = 1001
-IDM_EXIT = 1002
-SW_ALLOW = 0
-IMAGE_ICON = 1
-LR_LOADFROMFILE = 0x00000010
-LR_DEFAULTSIZE = 0x00000040
-
-
-class NOTIFYICONDATAW(ctypes.Structure):
-    _fields_ = [
-        ("cbSize", wintypes.DWORD),
-        ("hWnd", wintypes.HWND),
-        ("uID", wintypes.UINT),
-        ("uFlags", wintypes.UINT),
-        ("uCallbackMessage", wintypes.UINT),
-        ("hIcon", wintypes.HICON),
-        ("szTip", wintypes.WCHAR * 128),
-        ("dwState", wintypes.DWORD),
-        ("dwStateMask", wintypes.DWORD),
-        ("szInfo", wintypes.WCHAR * 256),
-        ("uVersion", wintypes.UINT),
-        ("szInfoTitle", wintypes.WCHAR * 64),
-        ("dwInfoFlags", wintypes.DWORD),
-    ]
-
-
-def _create_hidden_window():
-    """创建一个只用来接收托盘消息的隐藏窗口"""
-    user32 = ctypes.windll.user32
-    # 注册窗口类
-    wc = wintypes.WNDCLASS()
-    wc.lpfnWndProc = None  # 由 Subclass 设置
-    wc.lpszClassName = u"NodeToolTray"
-    wc.hInstance = ctypes.windll.kernel32.GetModuleHandleW(None)
-    # 简单做法: 用 CreateWindowEx + 消息循环, 回调用窗过程
-    return wc.hInstance
 
 
 class TrayIcon:
-    """系统托盘: 后台线程跑消息循环, 主线程不受影响"""
-
     def __init__(self, tooltip="节点测速工具", on_open=None, on_exit=None):
         self.tooltip = tooltip
         self.on_open = on_open or (lambda: webbrowser.open("http://127.0.0.1:8765"))
-        self.on_exit = on_exit or sys.exit
-        self._alive = True
-        self._thread = None
+        self.on_exit = on_exit or (lambda: os._exit(0))
+        self._icon = None
 
-    def _run(self):
-        user32 = ctypes.windll.user32
-        shell32 = ctypes.windll.shell32
-        kernel32 = ctypes.windll.kernel32
-        hinst = kernel32.GetModuleHandleW(None)
+    def _image(self):
+        from PIL import Image, ImageDraw
+        # 优先用打包的 icon.ico
+        candidates = []
+        if getattr(sys, "frozen", False):
+            candidates.append(os.path.join(sys._MEIPASS, "assets", "icon.ico"))
+        candidates.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.ico"))
+        for p in candidates:
+            if os.path.exists(p):
+                try:
+                    return Image.open(p)
+                except Exception:
+                    pass
+        img = Image.new("RGB", (64, 64), (30, 100, 240))
+        d = ImageDraw.Draw(img)
+        d.polygon([(36, 6), (18, 36), (30, 36), (26, 58), (48, 28), (35, 28)], fill=(255, 255, 255))
+        return img
 
-        # ---- 窗口过程 (处理托盘消息) ----
-        WM_LBUTTONUP = 0x0202
-        WM_RBUTTONUP = 0x0205
-        WM_LBUTTONDBLCLK = 0x0203
-
-        def wnd_proc(hwnd, msg, wparam, lparam):
-            if msg == WM_TRAYICON:
-                mouse = lparam & 0xFFFF
-                if mouse in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):
-                    self.on_open()
-                elif mouse == WM_RBUTTONUP:
-                    self._popup_menu(hwnd)
-            elif msg == WM_COMMAND:
-                cmd = wparam & 0xFFFF
-                if cmd == IDM_OPEN:
-                    self.on_open()
-                elif cmd == IDM_EXIT:
-                    user32.DestroyWindow(hwnd)
-                    self.on_exit()
-            elif msg == 2:  # WM_DESTROY
-                nid = NOTIFYICONDATAW()
-                nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
-                nid.hWnd = hwnd
-                nid.uID = 1
-                shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
-                user32.PostQuitMessage(0)
-            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-
-        # 注册窗口类
-        WNDPROC = ctypes.CFUNCTYPE(
-            ctypes.c_long, wintypes.HWND, wintypes.UINT,
-            wintypes.WPARAM, wintypes.LPARAM)
-        self._proc = WNDPROC(wnd_proc)  # 保持引用, 防止 GC
-
-        wc = wintypes.WNDCLASS()
-        wc.lpfnWndProc = self._proc
-        wc.lpszClassName = u"NodeToolTrayWnd"
-        wc.hInstance = hinst
-        atom = user32.RegisterClassW(ctypes.byref(wc))
-        if not atom:
-            # 类已注册过, 直接用
-            pass
-
-        hwnd = user32.CreateWindowExW(
-            0, u"NodeToolTrayWnd", u"NodeTool", 0,
-            0, 0, 0, 0, 0, 0, hinst, 0)
-        if not hwnd:
-            return  # 创建失败, 无托盘也能跑
-
-        # ---- 加载图标 ----
-        # 临时生成一个 .ico (用系统自带图标也行, 这里用内嵌生成)
-        ico_path = self._make_icon()
-        hicon = None
-        if ico_path and os.path.exists(ico_path):
-            hicon = user32.LoadImageW(
-                0, ico_path, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
-        if not hicon:
-            # 用系统默认应用图标
-            hicon = user32.LoadIconW(0, 32513)  # IDI_APPLICATION
-
-        # ---- 添加托盘图标 ----
-        nid = NOTIFYICONDATAW()
-        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
-        nid.hWnd = hwnd
-        nid.uID = 1
-        nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP
-        nid.uCallbackMessage = WM_TRAYICON
-        nid.hIcon = hicon
-        nid.szTip = self.tooltip[:127]
-        shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
-
-        # ---- 右键菜单 ----
-        self._menu = user32.CreatePopupMenu()
-        user32.AppendMenuW(self._menu, 0, IDM_OPEN, "打开页面")
-        user32.AppendMenuW(self._menu, 0, IDM_EXIT, "退出")
-
-        # ---- 消息循环 ----
-        msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-
-    def _popup_menu(self, hwnd):
-        user32 = ctypes.windll.user32
-        # 必须在前台才能正确弹出 (SetForegroundWindow 的 quirks)
-        user32.SetForegroundWindow(hwnd)
-        point = wintypes.POINT()
-        user32.GetCursorPos(ctypes.byref(point))
-        user32.TrackPopupMenu(
-            self._menu, 0, point.x, point.y, 0, hwnd, None)
-
-    def _make_icon(self):
-        """生成规范的 .ico (蓝底白色闪电)"""
-        try:
-            import struct
-            ico = os.path.join(os.environ.get("TEMP") or ".", "node_tool_tray.ico")
-            W = H = 16
-            def bolt(x, y):
-                nx, ny = x / W - 0.5, y / H - 0.5
-                if -0.30 <= ny <= -0.05 and 0.00 <= nx <= 0.22: return True
-                if -0.05 < ny <= 0.10 and -0.22 <= nx <= 0.12: return True
-                if 0.10 < ny <= 0.38 and -0.28 <= nx <= 0.00: return True
-                return False
-            px = bytearray()
-            for y in range(H - 1, -1, -1):
-                for x in range(W):
-                    px += bytes((255, 255, 255, 255)) if bolt(x, y) else bytes((30, 100, 240, 255))
-            bmp = struct.pack("<IiiHHIIiiII", 40, W, H * 2, 1, 32, 0, 0, 0, 0, 0, 0)
-            img = bmp + bytes(px)
-            entry = struct.pack("<BBBBHHII", W, H, 0, 0, 1, 32, len(img), 22)
-            with open(ico, "wb") as f:
-                f.write(struct.pack("<HHH", 0, 1, 1) + entry + img)
-            return ico
-        except Exception:
-            return None
     def start(self):
-        """后台线程启动托盘"""
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        import pystray
+        def _open(icon, item):
+            self.on_open()
+        def _exit(icon, item):
+            icon.stop()
+            self.on_exit()
+        menu = pystray.Menu(
+            pystray.MenuItem("打开页面", _open, default=True),
+            pystray.MenuItem("退出", _exit),
+        )
+        self._icon = pystray.Icon("node-tool", self._image(), self.tooltip, menu)
+        self._icon.run_detached()
 
     def stop(self):
-        self._alive = False
+        if self._icon:
+            self._icon.stop()

@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install PyInstaller
-        run: pip install pyinstaller
+        run: pip install pyinstaller pystray pillow
 
       - name: Build EXE
         run: |
@@ -29,13 +29,15 @@ jobs:
             --name "node-tool" `
             --icon "assets/icon.ico" `
             --add-data "templates;templates" `
+            --add-data "assets;assets" `
+            --hidden-import pystray._win32 `
             run_exe.py
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2
-          name: 节点测速工具 v1.2 (托盘版)
+          tag_name: v1.3
+          name: 节点测速工具 v1.3 (托盘版)
           body: |
             双击运行 → 右下角出现图标,自动打开浏览器。
             右键托盘图标: 打开页面 / 退出(退出会真正结束程序)。
