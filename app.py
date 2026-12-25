@@ -63,13 +63,21 @@ COUNTRY_ZH = {
     "CO": "哥伦比亚", "PE": "秘鲁", "EG": "埃及", "NG": "尼日利亚", "KE": "肯尼亚",
     "PK": "巴基斯坦", "BD": "孟加拉国", "LK": "斯里兰卡", "NP": "尼泊尔",
     "KH": "柬埔寨", "MM": "缅甸", "LA": "老挝", "MN": "蒙古", "KZ": "哈萨克斯坦",
+    "United States": "美国", "Germany": "德国", "United Kingdom": "英国",
+    "Hong Kong": "香港", "Taiwan": "台湾", "Singapore": "新加坡", "Japan": "日本",
+    "South Korea": "韩国", "Netherlands": "荷兰", "France": "法国", "Canada": "加拿大",
+    "Australia": "澳大利亚", "India": "印度", "Russia": "俄罗斯", "Turkey": "土耳其",
+    "Brazil": "巴西", "Spain": "西班牙", "Italy": "意大利", "Sweden": "瑞典",
+    "Switzerland": "瑞士", "Poland": "波兰", "Ukraine": "乌克兰", "China": "中国",
+    "Vietnam": "越南", "Thailand": "泰国", "Malaysia": "马来西亚", "Indonesia": "印度尼西亚",
+    "Philippines": "菲律宾", "Mexico": "墨西哥", "Argentina": "阿根廷",
 }
 
 
 def _place(w):
     cc = (w.get("country") or "").strip()
     city = (w.get("city") or "").strip()
-    name = COUNTRY_ZH.get(cc.upper(), cc)
+    name = COUNTRY_ZH.get(cc.upper()) or COUNTRY_ZH.get(cc, cc)
     if not name or name == "?":
         return "未知位置"
     return name + ("·" + city if city else "")
