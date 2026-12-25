@@ -26,7 +26,7 @@ DOWN_PATH = "/10mb.test"
 LAT_HOST = "www.gstatic.com"
 LAT_PATH = "/generate_204"
 GEO_HOSTS = [("ipinfo.io", "/{ip}/json"),
-             ("ip-api.com", "/json/{ip}?fields=country,city,isp,query")]
+             ("ip-api.com", "/json/{ip}?fields=country,countryCode,city,isp,query&lang=zh-CN")]
 
 
 # ---------------- 基础工具 ----------------
@@ -245,7 +245,7 @@ def geo_via_proxy(node):
             m = re.search(r"\{.*\}", buf.decode(errors="ignore"), re.S)
             if m:
                 d = json.loads(m.group(0))
-                cc = d.get("country") or d.get("countryCode")
+                cc = d.get("countryCode") or d.get("country")
                 if cc:
                     return cc, d.get("city"), d.get("org") or d.get("isp")
         except Exception:
@@ -356,8 +356,8 @@ def run_pipeline(nodes, opts, progress_cb=None, state_file=None):
     else:
         ok.sort(key=lambda r: (-r.get("kbps", 0), r.get("lat_ms", 9999)))
 
-    # 地理校正 (只查 top_n*2, 省时间)
-    needs_geo = ok[:top_n * 2]
+    # 地理校正 (覆盖全部可导出节点, 名字要带国家/位置)
+    needs_geo = ok[:top_n * 3]
     with ThreadPoolExecutor(max_workers=15) as ex:
         geos = list(ex.map(geo_via_proxy, needs_geo))
     for r, g in zip(needs_geo, geos):

@@ -34,11 +34,12 @@ jobs:
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1
-          name: 节点测速工具 v1.1 (托盘版)
+          tag_name: v1.2
+          name: 节点测速工具 v1.2 (托盘版)
           body: |
             双击运行 → 右下角出现图标,自动打开浏览器。
-            右键托盘图标: 打开页面 / 退出。
+            右键托盘图标: 打开页面 / 退出(退出会真正结束程序)。
+            导出节点名带中文国家·城市。
             无需安装 Python,Windows 直接可用。
           files: dist/node-tool.exe
         env:

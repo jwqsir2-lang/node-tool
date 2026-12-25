@@ -49,9 +49,35 @@ def _task_loop(task_id, nodes, opts):
         t["done"] = True
 
 
+COUNTRY_ZH = {
+    "US": "美国", "HK": "香港", "TW": "台湾", "SG": "新加坡", "JP": "日本",
+    "KR": "韩国", "GB": "英国", "DE": "德国", "FR": "法国", "NL": "荷兰",
+    "CA": "加拿大", "AU": "澳大利亚", "IN": "印度", "VN": "越南", "TH": "泰国",
+    "MY": "马来西亚", "ID": "印度尼西亚", "PH": "菲律宾", "RU": "俄罗斯",
+    "TR": "土耳其", "BR": "巴西", "MX": "墨西哥", "ES": "西班牙", "IT": "意大利",
+    "SE": "瑞典", "CH": "瑞士", "PL": "波兰", "UA": "乌克兰", "AE": "阿联酋",
+    "CN": "中国", "MO": "澳门", "NZ": "新西兰", "IE": "爱尔兰", "FI": "芬兰",
+    "NO": "挪威", "DK": "丹麦", "AT": "奥地利", "BE": "比利时", "CZ": "捷克",
+    "RO": "罗马尼亚", "BG": "保加利亚", "HU": "匈牙利", "PT": "葡萄牙",
+    "GR": "希腊", "IL": "以色列", "ZA": "南非", "AR": "阿根廷", "CL": "智利",
+    "CO": "哥伦比亚", "PE": "秘鲁", "EG": "埃及", "NG": "尼日利亚", "KE": "肯尼亚",
+    "PK": "巴基斯坦", "BD": "孟加拉国", "LK": "斯里兰卡", "NP": "尼泊尔",
+    "KH": "柬埔寨", "MM": "缅甸", "LA": "老挝", "MN": "蒙古", "KZ": "哈萨克斯坦",
+}
+
+
+def _place(w):
+    cc = (w.get("country") or "").strip()
+    city = (w.get("city") or "").strip()
+    name = COUNTRY_ZH.get(cc.upper(), cc)
+    if not name or name == "?":
+        return "未知位置"
+    return name + ("·" + city if city else "")
+
+
 def _build_config(winners, kind):
-    tags = ["%02d|%s%s|%dKB/s|%dms" % (i + 1, w.get("country", "?"),
-            w.get("city", "") or "", w.get("kbps", 0), w.get("lat_ms", 0))
+    tags = ["%02d|%s|%dKB/s|%dms" % (i + 1, _place(w),
+            w.get("kbps", 0), w.get("lat_ms", 0))
             for i, w in enumerate(winners)]
 
     if kind == "singbox":

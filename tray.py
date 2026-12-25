@@ -97,6 +97,7 @@ class TrayIcon:
                     self.on_open()
                 elif cmd == IDM_EXIT:
                     user32.DestroyWindow(hwnd)
+                    self.on_exit()
             elif msg == 2:  # WM_DESTROY
                 nid = NOTIFYICONDATAW()
                 nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
