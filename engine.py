@@ -253,6 +253,34 @@ def geo_via_proxy(node):
     return None, None, None
 
 
+def geo_direct_batch(nodes):
+    """本机直连 ip-api 批量查服务器 IP 归属 (中文国家/城市)。
+    查的是节点服务器本身的位置, 不需要经代理绕一圈, 更稳。"""
+    ips = []
+    seen = set()
+    for n in nodes:
+        ip = n["server"]
+        if ip not in seen:
+            seen.add(ip)
+            ips.append(ip)
+    out = {}
+    for i in range(0, len(ips), 100):
+        chunk = ips[i:i + 100]
+        try:
+            body = json.dumps([{"query": ip, "fields": "status,country,countryCode,city,isp,query", "lang": "zh-CN"} for ip in chunk]).encode()
+            req = urllib.request.Request(
+                "http://ip-api.com/batch", data=body,
+                headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+            data = json.loads(urllib.request.urlopen(req, timeout=20).read().decode())
+            for d in data:
+                if d.get("status") == "success":
+                    out[d["query"]] = (d.get("countryCode") or d.get("country"),
+                                       d.get("city") or "", d.get("isp") or "")
+        except Exception:
+            pass
+    return out
+
+
 # ---------------- 流水线编排 (带断点续跑) ----------------
 
 def run_pipeline(nodes, opts, progress_cb=None, state_file=None):
@@ -358,9 +386,16 @@ def run_pipeline(nodes, opts, progress_cb=None, state_file=None):
 
     # 地理校正 (覆盖全部可导出节点, 名字要带国家/位置)
     needs_geo = ok[:top_n * 3]
-    with ThreadPoolExecutor(max_workers=15) as ex:
-        geos = list(ex.map(geo_via_proxy, needs_geo))
-    for r, g in zip(needs_geo, geos):
+    direct = geo_direct_batch(needs_geo)
+    missing = [r for r in needs_geo if r["server"] not in direct]
+    if missing:
+        with ThreadPoolExecutor(max_workers=15) as ex:
+            geos = list(ex.map(geo_via_proxy, missing))
+        for r, g in zip(missing, geos):
+            if g[0]:
+                direct[r["server"]] = g
+    for r in needs_geo:
+        g = direct.get(r["server"], (None, None, None))
         r["country"], r["city"], r["isp"] = g[0] or "?", g[1] or "", g[2] or ""
 
     final = ok[:top_n * 3]  # 多留一些便于前端展示
