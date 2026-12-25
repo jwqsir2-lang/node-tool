@@ -119,11 +119,15 @@ def load_subscription(src):
         raw = urllib.request.urlopen(req, timeout=60).read()
     else:
         raw = open(src, "rb").read()
+    return load_subscription_text(raw.decode("utf-8", errors="ignore"))
+
+
+def load_subscription_text(text):
+    """从文本内容解析节点 (sing-box json 或 Clash yaml)"""
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = json.loads(text)
     except Exception:
-        # 不是 JSON -> 当 Clash YAML 解析
-        return _parse_clash_yaml(raw.decode("utf-8", errors="ignore"))
+        return _parse_clash_yaml(text)
     outs = data.get("outbounds", [])
     nodes = []
     for o in outs:

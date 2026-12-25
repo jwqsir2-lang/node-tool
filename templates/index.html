@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>节点测速工具 v1.6</title>
+<title>节点测速工具 v1.7</title>
 <style>
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
@@ -66,12 +66,16 @@ pre { background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 8px;
 </style>
 </head>
 <body>
-<h1>⚡ 节点测速工具 <span style="font-size:13px;color:#888;font-weight:normal">v1.6</span></h1>
+<h1>⚡ 节点测速工具 <span style="font-size:13px;color:#888;font-weight:normal">v1.7</span></h1>
 <div class="sub">订阅链接 → 实测筛选 → 导出 sing-box / Clash 配置 · 全程本地运行</div>
 
 <div class="card">
   <h2>① 测速</h2>
-  <input type="text" id="src" placeholder="订阅链接 (sing-box json) 或本地文件路径">
+  <div class="row">
+    <input type="text" id="src" placeholder="订阅链接 (sing-box json), 或点右边按钮选本地节点文件" style="flex:1">
+    <button id="pickFile" class="ghost" type="button">📂 选择本地文件</button>
+    <input type="file" id="fileInput" accept=".json,.yaml,.yml,.txt" style="display:none">
+  </div>
   <div class="row" style="margin:8px 0">
     <select id="sortBy" style="width:auto">
       <option value="speed">按下载速度排序 (看视频)</option>
@@ -137,9 +141,21 @@ async function api(path, opt) {
   return r.json();
 }
 
+let fileContent = null, fileName = '';
+$('pickFile').onclick = () => $('fileInput').click();
+$('fileInput').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  fileContent = await f.text();
+  fileName = f.name;
+  $('src').value = '';
+  $('hint').textContent = '已选择本地文件: ' + fileName;
+};
+$('src').oninput = () => { fileContent = null; fileName = ''; };
+
 $('go').onclick = async () => {
   const src = $('src').value.trim();
-  if (!src) { $('errBox').innerHTML = '<div class="err">请填写订阅链接</div>'; return; }
+  if (!src && !fileContent) { $('errBox').innerHTML = '<div class="err">请填写订阅链接, 或点「选择本地文件」选节点文件</div>'; return; }
   $('errBox').innerHTML = '';
   $('go').disabled = true; $('stop').classList.remove('hide');
   $('resultCard').style.display = 'none';
@@ -149,7 +165,8 @@ $('go').onclick = async () => {
     const d = await api('/api/start', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
-        src, sort_by: $('sortBy').value, top_n: +$('topNum').value,
+        src, content: fileContent, filename: fileName,
+        sort_by: $('sortBy').value, top_n: +$('topNum').value,
         streams: +$('streams').value, keep_cn: $('keepCn').checked})});
     if (d.error) { $('errBox').innerHTML = '<div class="err">' + d.error + '</div>';
       resetBtns(); return; }

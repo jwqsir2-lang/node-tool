@@ -40,7 +40,7 @@ def main():
     try:
         import tray
         t = tray.TrayIcon(
-            tooltip="节点测速工具 v1.6 - http://127.0.0.1:8765",
+            tooltip="节点测速工具 v1.7 - http://127.0.0.1:8765",
             on_open=lambda: webbrowser.open("http://127.0.0.1:8765"),
             on_exit=lambda: os._exit(0),
         )

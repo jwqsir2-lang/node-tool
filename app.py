@@ -248,9 +248,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/start":
             src = (body.get("src") or "").strip()
-            if not src:
-                return self._json({"error": "请填写订阅链接或本地文件路径"}, 400)
-            if not isinstance(src, str) or not (src.startswith("http") or os.path.exists(src)):
+            content = body.get("content")
+            if not src and not content:
+                return self._json({"error": "请填写订阅链接, 或点「选择本地文件」选节点文件"}, 400)
+            if not content and not (src.startswith("http") or os.path.exists(src)):
                 return self._json({"error": "订阅无效: 需要 http 链接或存在的本地文件路径"}, 400)
             opts = {
                 "keep_cn": bool(body.get("keep_cn", False)),
@@ -260,7 +261,8 @@ class Handler(BaseHTTPRequestHandler):
                 "batch": int(body.get("batch", 10)),
             }
             try:
-                nodes = engine.load_subscription(src)
+                nodes = (engine.load_subscription_text(content) if content
+                         else engine.load_subscription(src))
             except Exception as e:
                 return self._json({"error": "订阅加载失败: %s" % e}, 400)
             if not nodes:
