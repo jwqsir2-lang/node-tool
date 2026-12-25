@@ -81,21 +81,23 @@ def _parse_clash_yaml(text):
     cur = None
     for line in text.splitlines():
         s = line.rstrip()
-        if s.startswith("- name:") or s.startswith("-name:"):
+        st = s.strip()
+        if st.startswith("- name:") or st.startswith("-name:"):
+            s = st
             if cur:
                 nodes.append(cur)
             cur = {"name": s.split(":", 1)[1].strip().strip('"\'')}
         elif cur is not None:
-            if s.startswith("  server:"):
-                cur["server"] = s.split(":", 1)[1].strip().strip('"\'')
-            elif s.startswith("  port:"):
+            if st.startswith("server:"):
+                cur["server"] = st.split(":", 1)[1].strip().strip('"\'')
+            elif st.startswith("port:"):
                 try:
-                    cur["port"] = int(s.split(":", 1)[1].strip())
+                    cur["port"] = int(st.split(":", 1)[1].strip())
                 except Exception:
                     pass
-            elif s.startswith("  type:"):
-                cur["type"] = s.split(":", 1)[1].strip()
-            elif s.startswith("  ") and "tls: true" in s:
+            elif st.startswith("type:"):
+                cur["type"] = st.split(":", 1)[1].strip()
+            elif "tls: true" in st:
                 cur["tls"] = True
     if cur:
         nodes.append(cur)
