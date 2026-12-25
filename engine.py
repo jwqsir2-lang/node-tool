@@ -117,8 +117,22 @@ def _parse_clash_yaml(text):
 def load_subscription(src):
     """加载订阅: sing-box json 或 Clash yaml (URL 或本地路径), 返回节点列表"""
     if src.startswith("http"):
-        req = urllib.request.Request(src, headers={"User-Agent": "Mozilla/5.0"})
-        raw = urllib.request.urlopen(req, timeout=60).read()
+        urls = [src]
+        m = re.match(r"https://([^.]+)\.github\.io/([^/]+)/(.*)", src)
+        if m:
+            urls.append("https://cdn.jsdelivr.net/gh/%s/%s@main/%s" % m.groups())
+        urls.append("https://gh-proxy.com/" + src)
+        raw = None
+        last_err = None
+        for u in urls:
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                raw = urllib.request.urlopen(req, timeout=25).read()
+                break
+            except Exception as e:
+                last_err = e
+        if raw is None:
+            raise last_err
     else:
         raw = open(src, "rb").read()
     return load_subscription_text(raw.decode("utf-8", errors="ignore"))

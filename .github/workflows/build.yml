@@ -36,8 +36,8 @@ jobs:
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.9
-          name: 节点测速工具 v1.9 (托盘版)
+          tag_name: v1.10
+          name: 节点测速工具 v1.10 (托盘版)
           body: |
             双击运行 → 右下角出现图标,自动打开浏览器。
             右键托盘图标: 打开页面 / 退出(退出会真正结束程序)。
