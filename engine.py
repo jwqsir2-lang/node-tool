@@ -354,6 +354,37 @@ def run_pipeline(nodes, opts, progress_cb=None, state_file=None):
                 good.append(dict(n, lat_ms=l))
         emit("stage2", min(i + B2, len(alive)), len(alive))
 
+    # 延迟模式: 先按延迟取前 top_n*3, 只给这些测速 (快, 且不因速度低被刷掉)
+    if sort_by == "latency":
+        good.sort(key=lambda r: r.get("lat_ms", 9999))
+        cand = good[:top_n * 3]
+        emit("stage3", 0, len(cand))
+        results = []
+        for i in range(0, len(cand), batch):
+            b = cand[i:i + batch]
+            with ThreadPoolExecutor(max_workers=batch) as ex:
+                speeds = list(ex.map(lambda n: throughput(n, streams), b))
+            for n, sp in zip(b, speeds):
+                results.append(dict(n, kbps=sp))
+            emit("stage3", len(results), len(cand))
+        ok = sorted(results, key=lambda r: r.get("lat_ms", 9999))
+        needs_geo = ok
+        direct = geo_direct_batch(needs_geo)
+        missing = [r for r in needs_geo if r["server"] not in direct]
+        if missing:
+            with ThreadPoolExecutor(max_workers=15) as ex:
+                geos = list(ex.map(geo_via_proxy, missing))
+            for r, g in zip(missing, geos):
+                if g[0]:
+                    direct[r["server"]] = g
+        for r in needs_geo:
+            g = direct.get(r["server"], (None, None, None))
+            r["country"], r["city"], r["isp"] = g[0] or "?", g[1] or "", g[2] or ""
+        return {"total_nodes": len(nodes), "after_cn_filter": len(pool),
+                "tcp_alive": len(alive), "proxy_ok": len(good),
+                "with_speed": len(ok), "winners": ok[:top_n], "all_ranked": ok,
+                "elapsed_sec": round(time.time() - t0, 1)}
+
     # 阶段3: 并发测速 (断点续跑粒度 = 单个节点)
     todo3 = [n for n in good if (n["server"], n["port"]) not in done_keys]
     emit("stage3", len(results), len(good), {"resumed": len(results)})
